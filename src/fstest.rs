@@ -152,17 +152,21 @@ fn launch_browser(exe: &str, profile: &str, extra: &str) -> Option<(Child, HWND)
     let end = Instant::now() + Duration::from_secs(20);
     while Instant::now() < end {
         pump(300);
-        let fresh: Vec<HWND> = top_windows("Chrome_WidgetWin_1")
+        // The main window is the biggest new one (Edge may also show small
+        // pop-ups such as sign-in or restore bubbles).
+        let fresh = top_windows("Chrome_WidgetWin_1")
             .into_iter()
             .filter(|h| !before.contains(h))
-            .filter(|h| unsafe {
+            .map(|h| unsafe {
                 let mut r = RECT::default();
-                GetWindowRect(*h, &mut r).is_ok() && r.right - r.left > 400
+                let _ = GetWindowRect(h, &mut r);
+                (h, (r.right - r.left) * (r.bottom - r.top), r.bottom - r.top)
             })
-            .collect();
-        if let Some(h) = fresh.first() {
+            .filter(|(_, _, height)| *height > 300)
+            .max_by_key(|(_, area, _)| *area);
+        if let Some((h, _, _)) = fresh {
             pump(1500); // let it settle into its final size
-            return Some((child, *h));
+            return Some((child, h));
         }
     }
     let mut child = child;
