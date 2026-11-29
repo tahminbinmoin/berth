@@ -17,6 +17,7 @@ mod config;
 mod dashboard;
 mod dock;
 mod draw;
+mod fstest;
 mod icons;
 mod menubar;
 mod picker;
@@ -81,7 +82,7 @@ const UPDATE_CHECK_INTERVAL_MS: u32 = 12 * 60 * 60 * 1000;
 
 /// What's new in this version, shown after an update.
 const WHATS_NEW: &str =
-    "Smoother Mac-style window animations, timed to your display's refresh rate.";
+    "The menu bar and dock now hide whenever any app goes full screen, including videos in your browser.";
 
 pub struct App {
     pub settings: Settings,
@@ -1833,6 +1834,11 @@ fn self_test(report: &str) -> i32 {
             "window animations: {name}: {}",
             if pass { "ok" } else { "FAILED" }
         ));
+        ok &= pass;
+    }
+    log("self-test: full screen");
+    for (name, pass) in fstest::self_test() {
+        lines.push(format!("{name}: {}", if pass { "ok" } else { "FAILED" }));
         ok &= pass;
     }
     let (pv_line, pv_ok) = preview::self_test();

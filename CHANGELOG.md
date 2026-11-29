@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.3 — 2026-11-29
+
+- **The menu bar and dock now hide for every full-screen app**, including videos in a
+  browser (for example Netflix or YouTube after pressing the full-screen button or F11) and
+  Microsoft Store apps. Previously, a browser that went full screen from a maximized window
+  was mistaken for an ordinary maximized window, so the menu bar stayed on top of the video.
+- Berth now also asks Windows whether a full-screen app or game is in front, and looks up
+  the display afresh each time (display handles change after sleep or a display change).
+- The menu bar checks four times a second instead of once a second, so it disappears
+  almost at once, and Windows' own full-screen notice can no longer leave it stuck on screen.
+- `berth.log` notes when the menu bar hides for a full-screen app and which app it was.
+- CI now checks borderless and browser-style full-screen windows, a real Edge window in full
+  screen and after F11, and that the menu bar hides and comes back.
+
 ## 0.6.2 — 2026-11-25
 
 - **Smoother window animations.** Each frame of the minimize and restore animations is now
