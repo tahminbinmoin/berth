@@ -1105,7 +1105,7 @@ impl Dock {
             && self
                 .geo
                 .as_ref()
-                .map(|g| system::fullscreen_app_on(g.monitor.handle, &[self.hwnd]))
+                .map(|_| system::fullscreen_app_on(self.hwnd, &[self.hwnd]))
                 .unwrap_or(false);
         if fullscreen != self.fullscreen {
             self.fullscreen = fullscreen;

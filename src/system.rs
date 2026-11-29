@@ -158,42 +158,124 @@ fn class_name(hwnd: HWND) -> String {
     from_wide(&buf[..n.max(0) as usize])
 }
 
-/// True when the foreground window covers the whole given monitor (a game,
-/// video or presentation). The desktop itself does not count.
-pub fn fullscreen_app_on(monitor: HMONITOR, own: &[HWND]) -> bool {
+/// Windows that cover a display without being an "app in full screen":
+/// the desktop, the taskbar, Task View and Alt+Tab.
+fn is_shell_surface(cls: &str) -> bool {
+    matches!(
+        cls,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "XamlExplorerHostIslandWindow"
+            | "MultitaskingViewFrame"
+            | "ForegroundStaging"
+            | "TaskSwitcherWnd"
+            | "LockScreenBackstopFrame"
+    )
+}
+
+fn covers(r: &RECT, m: &RECT) -> bool {
+    r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+}
+
+/// True when `hwnd` fills the display `monitor` the way a full-screen video,
+/// game or slideshow does. An ordinary maximized window does not count,
+/// even when it fills the whole display (e.g. with the taskbar hidden).
+pub fn is_fullscreen_window(hwnd: HWND, monitor: &RECT) -> bool {
+    use windows::Win32::Graphics::Dwm::{
+        DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION, WS_THICKFRAME,
+    };
+    unsafe {
+        if hwnd.0.is_null() || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return false;
+        }
+        if is_shell_surface(&class_name(hwnd)) {
+            return false;
+        }
+        let mut cloaked = 0u32;
+        if DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4).is_ok()
+            && cloaked != 0
+        {
+            return false;
+        }
+        let mut r = RECT::default();
+        let mut visible = RECT::default();
+        let by_rect = GetWindowRect(hwnd, &mut r).is_ok() && covers(&r, monitor);
+        let by_frame = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut visible as *mut RECT as *mut _,
+            std::mem::size_of::<RECT>() as u32,
+        )
+        .is_ok()
+            && covers(&visible, monitor);
+        if !by_rect && !by_frame {
+            return false;
+        }
+        // Maximized with a normal title bar or resizable border: a regular
+        // window. Browsers and players drop those styles in full screen,
+        // even when they stay maximized underneath.
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let framed = style & WS_CAPTION.0 == WS_CAPTION.0 || style & WS_THICKFRAME.0 != 0;
+        !(IsZoomed(hwnd).as_bool() && framed)
+    }
+}
+
+/// Windows' own verdict: a full-screen app or exclusive-mode game is in
+/// front (the same check that keeps notifications quiet).
+fn shell_reports_fullscreen() -> bool {
+    use windows::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
+    matches!(
+        unsafe { SHQueryUserNotificationState() },
+        Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN
+    )
+}
+
+/// The full-screen app in front on the display that `anchor` is on, if any,
+/// as its window class (for the log). `anchor` is one of Berth's own windows;
+/// the display is looked up fresh every time, because Windows hands out new
+/// display handles after sleep or a display change.
+pub fn fullscreen_app(anchor: HWND, own: &[HWND]) -> Option<String> {
+    use windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONEAREST;
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() || own.contains(&fg) {
-            return false;
+            return None;
         }
         let cls = class_name(fg);
-        if matches!(
-            cls.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-        ) {
-            return false;
+        if is_shell_surface(&cls) {
+            return None;
         }
-        let m = MonitorFromWindow(fg, MONITOR_DEFAULTTONULL);
-        if m != monitor {
-            return false;
+        let mine = MonitorFromWindow(anchor, MONITOR_DEFAULTTONEAREST);
+        let theirs = MonitorFromWindow(fg, MONITOR_DEFAULTTONULL);
+        if theirs.is_invalid() || theirs != mine {
+            return None;
         }
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
-        if !GetMonitorInfoW(m, &mut info).as_bool() {
-            return false;
+        if !GetMonitorInfoW(mine, &mut info).as_bool() {
+            return None;
         }
-        let mut r = RECT::default();
-        // A maximized window is not "full screen", even when it fills the
-        // whole display (e.g. while Berth hides the taskbar).
-        if windows::Win32::UI::WindowsAndMessaging::IsZoomed(fg).as_bool() {
-            return false;
+        if is_fullscreen_window(fg, &info.rcMonitor) {
+            return Some(cls);
         }
-        if GetWindowRect(fg, &mut r).is_err() {
-            return false;
+        if shell_reports_fullscreen() {
+            return Some(format!("{cls} (reported by Windows)"));
         }
-        let mr = info.rcMonitor;
-        r.left <= mr.left && r.top <= mr.top && r.right >= mr.right && r.bottom >= mr.bottom
+        None
     }
+}
+
+/// True when a full-screen app (video, game, slideshow) is in front on the
+/// display that `anchor` is on.
+pub fn fullscreen_app_on(anchor: HWND, own: &[HWND]) -> bool {
+    fullscreen_app(anchor, own).is_some()
 }

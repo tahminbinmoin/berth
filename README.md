@@ -35,7 +35,8 @@ taskbar away until you need it), and you control all of it from a dashboard.
   menu (Minimize, Zoom, Close). On the right: search, your input language (when you have
   more than one), Wi-Fi, volume and battery (click for Quick Settings), and the date and
   time (click for notifications). Windows keeps maximized windows below it. Turn it on in
-  **Dashboard > Appearance > Menu bar** or in the Recommended setup.
+  **Dashboard > Appearance > Menu bar** or in the Recommended setup. Like the dock, it gets
+  out of the way while any app is full screen (a video, a game, a browser after F11).
 - **Mac-style window animations (optional):** windows shrink into their app's dock icon
   when you minimize them and grow back out when you click the icon, and apps opened from
   the dock zoom out of their icon. Turn it on in **Dashboard > Behavior**. While it's on,
@@ -292,7 +293,7 @@ Berth doesn't install anything else, write to system folders, or change system f
 
 | Problem | What to try |
 |---|---|
-| The dock isn't visible | Look for the Berth icon near the clock (click **^**). Open the dashboard and make sure **Show the dock** is ticked. Check **Display** (General page). If **Automatically hide the dock** is on, rest the pointer at the screen edge. The dock also hides while a full-screen app is in front. |
+| The dock isn't visible | Look for the Berth icon near the clock (click **^**). Open the dashboard and make sure **Show the dock** is ticked. Check **Display** (General page). If **Automatically hide the dock** is on, rest the pointer at the screen edge. The dock (and the menu bar) also hide while a full-screen app is in front. |
 | Nothing happens when I start Berth | It's probably already running: starting it again opens the dashboard. Check the notification area. |
 | An icon is faded and its label says "(not found)" | The app was moved or uninstalled. Remove it (Dashboard > Apps) and add it again. Clicking it also offers to remove it. |
 | No running dot for an app | Detection works for most apps but not all (see Limitations). The app still launches normally. |

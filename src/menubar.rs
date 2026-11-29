@@ -336,17 +336,20 @@ impl Bar {
             }
         }
 
-        // Step aside for full-screen apps.
-        if self.ticks % 4 == 0 || force {
-            let fs = self
-                .monitor
-                .as_ref()
-                .map(|m| system::fullscreen_app_on(m.handle, &[self.hwnd]))
-                .unwrap_or(false);
-            if fs != self.fullscreen {
-                self.fullscreen = fs;
-                changed = true;
+        // Step aside for full-screen apps (checked on every tick, so the
+        // bar is gone within a quarter of a second).
+        let fs = if self.monitor.is_some() {
+            system::fullscreen_app(self.hwnd, &[self.hwnd])
+        } else {
+            None
+        };
+        if fs.is_some() != self.fullscreen {
+            self.fullscreen = fs.is_some();
+            match &fs {
+                Some(cls) => util::log(&format!("menu bar: hiding for full-screen app {cls}")),
+                None => util::log("menu bar: full-screen app gone, showing again"),
             }
+            changed = true;
         }
 
         if changed {
@@ -1089,9 +1092,13 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
                     });
                 }
                 ABN_FULLSCREENAPP => {
+                    // Windows' notice is a hint to look again right away;
+                    // Berth's own check decides, so a stale notice can't
+                    // leave the bar stuck on screen or hidden.
                     with_mb(|b| {
-                        b.fullscreen = lp.0 != 0;
-                        b.paint();
+                        if b.enabled {
+                            b.refresh(true);
+                        }
                     });
                 }
                 _ => {}
@@ -1100,4 +1107,15 @@ unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         }
         _ => DefWindowProcW(hwnd, msg, wp, lp),
     }
+}
+
+/// Self-test hook: re-checks everything now and says whether the bar is on
+/// screen (`None` when the bar is off).
+pub fn test_refresh() -> Option<bool> {
+    with_mb(|b| {
+        b.refresh(true);
+        b.enabled
+            .then(|| unsafe { IsWindowVisible(b.hwnd).as_bool() })
+    })
+    .flatten()
 }
